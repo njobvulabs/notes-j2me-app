@@ -14,6 +14,8 @@ public class EditNoteCanvas extends BaseCanvas implements CommandListener {
     private String title;
     private String body;
     private int selectedField = 0; // 0=title,1=body
+    private int cursorTitle = 0;
+    private int cursorBody = 0;
     private int scrollY = 0;
 
     private TextBox inputBox;
@@ -31,6 +33,8 @@ public class EditNoteCanvas extends BaseCanvas implements CommandListener {
         this.title = note.title == null ? "" : note.title;
         this.body = note.body == null ? "" : note.body;
         this.selectedField = 0;
+        this.cursorTitle = this.title.length();
+        this.cursorBody = this.body.length();
         this.scrollY = 0;
         repaint();
     }
@@ -40,33 +44,27 @@ public class EditNoteCanvas extends BaseCanvas implements CommandListener {
         height = getHeight();
         Theme t = theme();
         drawBackground(g);
-        drawHeader(g, isNew ? "New note" : "Edit note", "Fire=type  #=delete char");
+        drawHeader(g, isNew ? "New note" : "Edit note", "Arrows move  # delete  Fire type");
 
         Font bf = fontBold();
         Font f = fontPlain();
-        Font sf = fontSmall();
         int x = padding();
         int w = width - padding() * 2;
         int top = headerH() + padding();
         int bottom = height - footerH() - padding();
         int y = top - scrollY;
 
-        // Title block
         y = drawField(g, "Title", title, 0, x, y, w, bf, f, top, bottom);
         y += 6;
-        // Body block
         y = drawField(g, "Body", body, 1, x, y, w, bf, f, top, bottom);
 
         int total = (y - (top - scrollY)) + padding();
         int areaH = bottom - top;
-        if (scrollY > Math.max(0, total - areaH)) scrollY = Math.max(0, total - areaH);
+        int maxScroll = Math.max(0, total - areaH);
+        if (scrollY > maxScroll) scrollY = maxScroll;
         if (scrollY < 0) scrollY = 0;
 
-        // mini help
-        g.setFont(sf);
-        g.setColor(t.textMuted);
-        // no extra hint text on normal screens except header subtitle
-
+        drawScrollbar(g, top, areaH, total);
         drawSoftkeys(g, "Save", "Cancel");
     }
 
@@ -76,10 +74,11 @@ public class EditNoteCanvas extends BaseCanvas implements CommandListener {
         int labelH = labelFont.getHeight();
         int lineH = valueFont.getHeight();
         String shown = (value == null) ? "" : value;
-        if (shown.length() == 0) shown = "(empty)";
+        boolean empty = (shown.length() == 0);
+        String displayText = empty ? "(empty)" : shown;
 
         int boxPad = padding();
-        int textH = measureWrappedHeight(valueFont, shown, w - boxPad * 2, lineH);
+        int textH = measureWrappedHeight(valueFont, displayText, w - boxPad * 2, lineH);
         if (textH < lineH) textH = lineH;
         int boxH = boxPad + labelH + 2 + textH + boxPad;
         if (sel) {
@@ -100,12 +99,13 @@ public class EditNoteCanvas extends BaseCanvas implements CommandListener {
         if (yy + labelH >= top && yy <= bottom) {
             g.setFont(labelFont);
             g.setColor(sel ? t.highlightText : t.text);
-            g.drawString(label + (sel ? " [editing]" : ""), innerX, yy, Graphics.TOP | Graphics.LEFT);
+            g.drawString(label, innerX, yy, Graphics.TOP | Graphics.LEFT);
         }
         yy += labelH + 2;
         g.setFont(valueFont);
-        g.setColor(sel ? t.highlightText : ((value == null || value.length() == 0) ? t.textMuted : t.text));
-        drawWrappedText(g, shown, innerX, yy, innerW, lineH, top, bottom);
+        g.setColor(sel ? t.highlightText : (empty ? t.textMuted : t.text));
+        int cursorPos = (fieldIndex == 0) ? cursorTitle : cursorBody;
+        drawWrappedTextWithCursor(g, shown, empty, innerX, yy, innerW, lineH, top, bottom, sel, cursorPos, t);
         return y + boxH;
     }
 
@@ -114,75 +114,170 @@ public class EditNoteCanvas extends BaseCanvas implements CommandListener {
         int lines = 0;
         int start = 0;
         int len = text.length();
-        while (start < len) {
+        while (start <= len) {
             int nl = text.indexOf('\n', start);
             String segment;
             int nextStart;
-            if (nl == -1) { segment = text.substring(start); nextStart = len; }
+            boolean hadNl = (nl != -1);
+            if (!hadNl) { segment = text.substring(start); nextStart = len + 1; }
             else { segment = text.substring(start, nl); nextStart = nl + 1; }
-            if (segment.length() == 0) { lines++; start = nextStart; continue; }
-            int consumed = 0;
-            while (consumed < segment.length()) {
-                int end = segment.length();
-                while (end > consumed && f.stringWidth(segment.substring(consumed, end)) > maxW) {
-                    int space = segment.lastIndexOf(' ', end - 1);
-                    if (space > consumed) end = space;
-                    else end--;
-                }
-                if (end <= consumed) end = Math.min(consumed + 1, segment.length());
+            if (segment.length() == 0) {
                 lines++;
-                consumed = end;
-                while (consumed < segment.length() && segment.charAt(consumed) == ' ') consumed++;
+            } else {
+                int consumed = 0;
+                while (consumed < segment.length()) {
+                    int end = segment.length();
+                    while (end > consumed && f.stringWidth(segment.substring(consumed, end)) > maxW) {
+                        int space = segment.lastIndexOf(' ', end - 1);
+                        if (space > consumed) end = space;
+                        else end--;
+                    }
+                    if (end <= consumed) end = Math.min(consumed + 1, segment.length());
+                    lines++;
+                    consumed = end;
+                    while (consumed < segment.length() && segment.charAt(consumed) == ' ') consumed++;
+                }
             }
+            if (!hadNl) break;
             start = nextStart;
+            if (start == len) { lines++; break; }
         }
         if (lines == 0) lines = 1;
         return lines * lineH;
     }
 
-    private void drawWrappedText(Graphics g, String text, int x, int y, int maxW, int lineH, int top, int bottom) {
+    private void drawWrappedTextWithCursor(Graphics g, String text, boolean empty, int x, int y, int maxW, int lineH, int top, int bottom, boolean sel, int cursorPos, Theme t) {
         Font f = g.getFont();
-        if (text == null) return;
-        int start = 0;
+        if (empty) {
+            if (y + lineH >= top && y <= bottom) {
+                g.drawString("(empty)", x, y, Graphics.TOP | Graphics.LEFT);
+                if (sel) drawCaret(g, x, y, lineH, t);
+            }
+            return;
+        }
         int len = text.length();
-        while (start < len) {
+        if (cursorPos < 0) cursorPos = 0;
+        if (cursorPos > len) cursorPos = len;
+        int start = 0;
+        boolean caretDrawn = false;
+        while (start <= len) {
             int nl = text.indexOf('\n', start);
             String segment;
             int nextStart;
-            if (nl == -1) { segment = text.substring(start); nextStart = len; }
+            boolean hadNl = (nl != -1);
+            if (!hadNl) { segment = text.substring(start); nextStart = len + 1; }
             else { segment = text.substring(start, nl); nextStart = nl + 1; }
-            if (segment.length() == 0) { y += lineH; start = nextStart; continue; }
-            int consumed = 0;
-            while (consumed < segment.length()) {
-                int end = segment.length();
-                while (end > consumed && f.stringWidth(segment.substring(consumed, end)) > maxW) {
-                    int space = segment.lastIndexOf(' ', end - 1);
-                    if (space > consumed) end = space;
-                    else end--;
-                }
-                if (end <= consumed) end = Math.min(consumed + 1, segment.length());
-                String part = segment.substring(consumed, end);
+
+            if (segment.length() == 0) {
                 if (y + lineH >= top && y <= bottom) {
-                    g.drawString(part, x, y, Graphics.TOP | Graphics.LEFT);
+                    // empty line
+                    if (sel && cursorPos == start) { drawCaret(g, x, y, lineH, t); caretDrawn = true; }
                 }
                 y += lineH;
-                consumed = end;
-                while (consumed < segment.length() && segment.charAt(consumed) == ' ') consumed++;
+            } else {
+                int consumed = 0;
+                while (consumed < segment.length()) {
+                    int end = segment.length();
+                    while (end > consumed && f.stringWidth(segment.substring(consumed, end)) > maxW) {
+                        int space = segment.lastIndexOf(' ', end - 1);
+                        if (space > consumed) end = space;
+                        else end--;
+                    }
+                    if (end <= consumed) end = Math.min(consumed + 1, segment.length());
+                    String part = segment.substring(consumed, end);
+                    if (y + lineH >= top && y <= bottom) {
+                        g.drawString(part, x, y, Graphics.TOP | Graphics.LEFT);
+                        if (sel && !caretDrawn) {
+                            int partStart = start + consumed;
+                            int partEnd = start + end;
+                            if (cursorPos >= partStart && cursorPos <= partEnd) {
+                                int cx = x + f.stringWidth(segment.substring(consumed, cursorPos - start));
+                                drawCaret(g, cx, y, lineH, t);
+                                caretDrawn = true;
+                            }
+                        }
+                    }
+                    y += lineH;
+                    consumed = end;
+                    while (consumed < segment.length() && segment.charAt(consumed) == ' ') {
+                        // cursor could be on a skipped space
+                        if (sel && !caretDrawn && cursorPos == start + consumed) {
+                            // draw at start of next wrapped line position is tricky; approximate
+                        }
+                        consumed++;
+                    }
+                }
+            }
+            if (!hadNl) break;
+            if (sel && !caretDrawn && cursorPos == nl) {
+                // caret at end-of-line before newline: draw at end of that visual line
+                // approximate: place at end of segment width on previous line
             }
             start = nextStart;
+            if (start == len) {
+                if (sel && !caretDrawn && cursorPos == len && y + lineH >= top - lineH && y <= bottom + lineH) {
+                    drawCaret(g, x, y, lineH, t);
+                    caretDrawn = true;
+                }
+                break;
+            }
         }
+        if (sel && !caretDrawn) {
+            // fallback: draw at end
+            String lastLine = lastLineText(text, maxW, f);
+            int cx = x + f.stringWidth(lastLine);
+            int cy = y - lineH;
+            if (cy < top - lineH) cy = top;
+            drawCaret(g, cx, cy, lineH, t);
+        }
+    }
+
+    private String lastLineText(String text, int maxW, Font f) {
+        // rough fallback for caret placement
+        if (text == null || text.length() == 0) return "";
+        int i = text.lastIndexOf('\n');
+        String s = (i >= 0) ? text.substring(i + 1) : text;
+        while (f.stringWidth(s) > maxW && s.length() > 0) {
+            s = s.substring(1);
+        }
+        return s;
+    }
+
+    private void drawCaret(Graphics g, int x, int y, int h, Theme t) {
+        g.setColor(t.accent);
+        g.drawLine(x, y, x, y + h - 1);
+        g.drawLine(x + 1, y, x + 1, y + h - 1);
+    }
+
+    private void drawScrollbar(Graphics g, int top, int areaH, int totalH) {
+        Theme t = theme();
+        if (totalH <= areaH || areaH <= 10) return;
+        int trackX = width - 2;
+        int thumbH = Math.max(8, areaH * areaH / totalH);
+        int maxScroll = Math.max(1, totalH - areaH);
+        int thumbY = top + (areaH - thumbH) * scrollY / maxScroll;
+        g.setColor(t.border);
+        g.fillRect(trackX, top, 2, areaH);
+        g.setColor(t.accent);
+        g.fillRect(trackX, thumbY, 2, thumbH);
     }
 
     protected void keyPressed(int keyCode) {
         int action = safeGameAction(keyCode);
         if (action == Canvas.UP) {
-            selectedField = 0;
-            scrollY = 0;
+            moveVertical(-1);
             repaint();
             return;
         } else if (action == Canvas.DOWN) {
-            selectedField = 1;
-            ensureSelectedVisible();
+            moveVertical(1);
+            repaint();
+            return;
+        } else if (action == Canvas.LEFT) {
+            moveCursor(-1);
+            repaint();
+            return;
+        } else if (action == Canvas.RIGHT) {
+            moveCursor(1);
             repaint();
             return;
         } else if (action == Canvas.FIRE) {
@@ -199,24 +294,184 @@ public class EditNoteCanvas extends BaseCanvas implements CommandListener {
             return;
         }
 
-        // Allow direct delete via common clear keycodes on some devices
         if (keyCode == -8 || keyCode == 8 || keyCode == 127) {
             deleteOneChar();
-            return;
         }
     }
 
     protected void keyRepeated(int keyCode) {
+        int action = safeGameAction(keyCode);
+        if (action == Canvas.LEFT) { moveCursor(-1); repaint(); return; }
+        if (action == Canvas.RIGHT) { moveCursor(1); repaint(); return; }
+        if (action == Canvas.UP) { moveVertical(-1); repaint(); return; }
+        if (action == Canvas.DOWN) { moveVertical(1); repaint(); return; }
         if (keyCode == Canvas.KEY_POUND || keyCode == -8 || keyCode == 8 || keyCode == 127) {
             deleteOneChar();
         }
     }
 
-    private void ensureSelectedVisible() {
-        // simple: when body selected, nudge scroll down a bit
-        if (selectedField == 1) {
-            scrollY = Math.max(scrollY, headerH());
+    private void moveVertical(int dir) {
+        if (dir < 0) {
+            if (selectedField == 1) {
+                // move to title if cursor at start of body line? simple: switch field
+                // If at start of body, go to title; else move cursor up one line
+                int pos = cursorBody;
+                int prevLine = findPrevLineStart(body, pos);
+                if (pos == 0) {
+                    selectedField = 0;
+                    cursorTitle = title.length();
+                    scrollY = 0;
+                } else {
+                    cursorBody = moveCursorVertically(body, pos, -1);
+                }
+            } else {
+                cursorTitle = 0;
+            }
+        } else {
+            if (selectedField == 0) {
+                // move down within title? title is usually one line; go to body
+                int next = moveCursorVertically(title, cursorTitle, 1);
+                if (next == cursorTitle) {
+                    selectedField = 1;
+                    cursorBody = Math.min(cursorBody, body.length());
+                    if (cursorBody == 0) cursorBody = 0;
+                } else {
+                    cursorTitle = next;
+                }
+            } else {
+                cursorBody = moveCursorVertically(body, cursorBody, 1);
+            }
         }
+        clampCursors();
+        ensureSelectedVisible();
+    }
+
+    private void moveCursor(int delta) {
+        if (selectedField == 0) {
+            cursorTitle += delta;
+            if (cursorTitle < 0) cursorTitle = 0;
+            if (cursorTitle > title.length()) cursorTitle = title.length();
+        } else {
+            cursorBody += delta;
+            if (cursorBody < 0) cursorBody = 0;
+            if (cursorBody > body.length()) cursorBody = body.length();
+        }
+    }
+
+    private void clampCursors() {
+        if (cursorTitle < 0) cursorTitle = 0;
+        if (cursorTitle > title.length()) cursorTitle = title.length();
+        if (cursorBody < 0) cursorBody = 0;
+        if (cursorBody > body.length()) cursorBody = body.length();
+    }
+
+    private int findPrevLineStart(String text, int pos) {
+        if (text == null || pos <= 0) return 0;
+        int prevNl = text.lastIndexOf('\n', pos - 1);
+        return prevNl < 0 ? 0 : prevNl + 1;
+    }
+
+    private int moveCursorVertically(String text, int pos, int dir) {
+        if (text == null) return 0;
+        if (dir < 0) {
+            // find current line start
+            int lineStart = findPrevLineStart(text, pos);
+            if (lineStart == 0 && pos == 0) return pos;
+            if (pos == lineStart) {
+                // at start of a line, go to previous line
+                if (lineStart == 0) return 0;
+                lineStart = findPrevLineStart(text, lineStart - 1);
+            }
+            if (lineStart == 0 && pos <= text.indexOf('\n') ) {
+                // go to previous line start
+            }
+            int prevStart;
+            if (pos == 0) return 0;
+            int curLineStart = currentLineStart(text, pos);
+            if (curLineStart == 0) return pos; // already top line
+            prevStart = currentLineStart(text, curLineStart - 1);
+            int col = pos - curLineStart;
+            int prevEnd = curLineStart - 1;
+            int prevLen = prevEnd - prevStart;
+            return prevStart + Math.min(col, prevLen);
+        } else {
+            int curLineStart = currentLineStart(text, pos);
+            int nextNl = text.indexOf('\n', pos);
+            if (nextNl == -1) return pos; // no next line
+            int nextStart = nextNl + 1;
+            int nextEnd = text.indexOf('\n', nextStart);
+            if (nextEnd == -1) nextEnd = text.length();
+            int col = pos - curLineStart;
+            int nextLen = nextEnd - nextStart;
+            return nextStart + Math.min(col, nextLen);
+        }
+    }
+
+    private int currentLineStart(String text, int pos) {
+        if (text == null || pos <= 0) return 0;
+        int nl = text.lastIndexOf('\n', pos - 1);
+        return nl < 0 ? 0 : nl + 1;
+    }
+
+    private void ensureSelectedVisible() {
+        // keep selection roughly in view
+        if (selectedField == 0) {
+            scrollY = 0;
+        } else {
+            // rough: ensure body area visible
+            int top = headerH() + padding();
+            int approxTitleH = padding() + fontBold().getHeight() + 2 + Math.max(fontPlain().getHeight(), measureWrappedHeight(fontPlain(), title.length()==0?"(empty)":title, width - padding()*4, fontPlain().getHeight())) + padding() + 6;
+            int bodyY = top + approxTitleH;
+            int cursorLine = countLinesBefore(body, cursorBody, width - padding()*4, fontPlain());
+            int caretY = bodyY + padding() + fontBold().getHeight() + 2 + cursorLine * fontPlain().getHeight();
+            int viewTop = headerH() + padding();
+            int viewBottom = height - footerH() - padding();
+            int absCaret = caretY;
+            if (absCaret - scrollY < viewTop) scrollY = absCaret - viewTop;
+            if (absCaret - scrollY + fontPlain().getHeight() > viewBottom) scrollY = absCaret + fontPlain().getHeight() - viewBottom;
+            if (scrollY < 0) scrollY = 0;
+        }
+    }
+
+    private int countLinesBefore(String text, int pos, int maxW, Font f) {
+        if (text == null || pos <= 0) return 0;
+        String sub = text.substring(0, pos);
+        // count wrapped lines in sub
+        int lines = 0;
+        int start = 0;
+        int len = sub.length();
+        while (start <= len) {
+            int nl = sub.indexOf('\n', start);
+            String segment;
+            boolean hadNl = (nl != -1);
+            int nextStart;
+            if (!hadNl) { segment = sub.substring(start); nextStart = len + 1; }
+            else { segment = sub.substring(start, nl); nextStart = nl + 1; }
+            if (segment.length() == 0) {
+                lines++;
+            } else {
+                int consumed = 0;
+                while (consumed < segment.length()) {
+                    int end = segment.length();
+                    while (end > consumed && f.stringWidth(segment.substring(consumed, end)) > maxW) {
+                        int space = segment.lastIndexOf(' ', end - 1);
+                        if (space > consumed) end = space;
+                        else end--;
+                    }
+                    if (end <= consumed) end = Math.min(consumed + 1, segment.length());
+                    lines++;
+                    int lastConsumed = consumed;
+                    consumed = end;
+                    while (consumed < segment.length() && segment.charAt(consumed) == ' ') consumed++;
+                    if (consumed == lastConsumed) break;
+                }
+            }
+            if (!hadNl) break;
+            start = nextStart;
+            if (start == len) { lines++; break; }
+        }
+        if (lines == 0) lines = 1;
+        return lines - 1;
     }
 
     private void openInputForSelected() {
@@ -235,14 +490,19 @@ public class EditNoteCanvas extends BaseCanvas implements CommandListener {
 
     private void deleteOneChar() {
         if (selectedField == 0) {
-            if (title != null && title.length() > 0) {
-                title = title.substring(0, title.length() - 1);
+            if (title != null && cursorTitle > 0 && title.length() > 0) {
+                if (cursorTitle > title.length()) cursorTitle = title.length();
+                title = title.substring(0, cursorTitle - 1) + title.substring(cursorTitle);
+                cursorTitle--;
             }
         } else {
-            if (body != null && body.length() > 0) {
-                body = body.substring(0, body.length() - 1);
+            if (body != null && cursorBody > 0 && body.length() > 0) {
+                if (cursorBody > body.length()) cursorBody = body.length();
+                body = body.substring(0, cursorBody - 1) + body.substring(cursorBody);
+                cursorBody--;
             }
         }
+        ensureSelectedVisible();
         repaint();
     }
 
@@ -251,10 +511,14 @@ public class EditNoteCanvas extends BaseCanvas implements CommandListener {
         if (c == inputOk) {
             String val = inputBox.getString();
             if (val == null) val = "";
-            if (editingField == 0) title = val;
-            else if (editingField == 1) body = val;
+            if (editingField == 0) {
+                title = val;
+                cursorTitle = title.length();
+            } else if (editingField == 1) {
+                body = val;
+                cursorBody = body.length();
+            }
         }
-        // cancel keeps old value
         editingField = -1;
         app.getDisplay().setCurrent(this);
         repaint();
@@ -266,7 +530,6 @@ public class EditNoteCanvas extends BaseCanvas implements CommandListener {
         note.updatedAt = System.currentTimeMillis();
         if (note.createdAt == 0) note.createdAt = note.updatedAt;
         if (isNew) {
-            // only add if not already present
             boolean exists = false;
             Vector notes = app.getNotes();
             for (int i = 0; i < notes.size(); i++) {
