@@ -158,7 +158,7 @@ public class NotesMidlet extends MIDlet implements CommandListener {
     private void showTitleEditor(String title, String initial) {
         editBox = new TextBox(title, initial == null ? "" : initial, 64, TextField.ANY);
         saveCmd = new Command("Next", Command.OK, 1);
-        cancelEditCmd = new Command("Cancel", Command.EXIT, 2);
+        cancelEditCmd = new Command("Cancel", Command.SCREEN, 2);
         editBox.addCommand(saveCmd);
         editBox.addCommand(cancelEditCmd);
         editBox.setCommandListener(this);
@@ -168,7 +168,7 @@ public class NotesMidlet extends MIDlet implements CommandListener {
     private void showBodyEditor(String initial) {
         editBox = new TextBox("Note", initial == null ? "" : initial, 4096, TextField.ANY);
         saveCmd = new Command("Save", Command.OK, 1);
-        cancelEditCmd = new Command("Back", Command.EXIT, 2);
+        cancelEditCmd = new Command("Back", Command.SCREEN, 2);
         editBox.addCommand(saveCmd);
         editBox.addCommand(cancelEditCmd);
         editBox.setCommandListener(this);
