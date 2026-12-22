@@ -25,17 +25,18 @@ public class Theme {
         Theme t = new Theme();
         t.id = id;
         if (id == NIGHT) {
-            t.bg = 0x14181D;
-            t.surface = 0x1E242C;
-            t.surfaceAlt = 0x252C36;
-            t.text = 0xF2F4F8;
-            t.textMuted = 0xA8B3C2;
-            t.accent = 0x7FB3FF;
-            t.accentText = 0x0D1117;
-            t.headerBg = 0x1B2230;
-            t.headerText = 0xF2F4F8;
-            t.border = 0x344152;
-            t.highlight = 0x2E5A88;
+            // Modern dark theme aligned with other J2ME apps
+            t.bg = 0x111111;
+            t.surface = 0x1B1B1B;
+            t.surfaceAlt = 0x242424;
+            t.text = 0xF0F0F0;
+            t.textMuted = 0xB8B8B8;
+            t.accent = 0x6FA8DC;
+            t.accentText = 0x111111;
+            t.headerBg = 0x2A2A2A;
+            t.headerText = 0xFFFFFF;
+            t.border = 0x333333;
+            t.highlight = 0x3A6EA5;
             t.highlightText = 0xFFFFFF;
             t.danger = 0xFF7A7A;
         } else if (id == SEPIA) {
