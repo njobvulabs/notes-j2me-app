@@ -40,6 +40,7 @@ public class AboutCanvas extends BaseCanvas {
 
         y = drawBlock(g, "Keys", bf, t.text, x, y, w, top, bottom);
         y = drawBlock(g, "Up/Down: Move / Scroll", f, t.textMuted, x, y, w, top, bottom);
+        y = drawBlock(g, "Left/Right: Move cursor (edit)", f, t.textMuted, x, y, w, top, bottom);
         y = drawBlock(g, "Fire: Open / Edit field", f, t.textMuted, x, y, w, top, bottom);
         y = drawBlock(g, "Left softkey: Options / Save", f, t.textMuted, x, y, w, top, bottom);
         y = drawBlock(g, "Right softkey: Back / Cancel", f, t.textMuted, x, y, w, top, bottom);
