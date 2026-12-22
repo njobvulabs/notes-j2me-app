@@ -314,13 +314,19 @@ public class NoteViewCanvas extends BaseCanvas {
     private void showExport() {
         if (note == null) return;
         String text = note.safeTitle() + "\n\n" + (note.body == null ? "" : note.body);
-        // Use a TextBox as a simple selectable/export view (user can copy on supported devices)
-        javax.microedition.lcdui.TextBox tb = new javax.microedition.lcdui.TextBox("Export / Copy", text, 4096, javax.microedition.lcdui.TextField.ANY | javax.microedition.lcdui.TextField.UNEDITABLE);
+        // Editable TextBox allows native select/copy on some devices; also lets user trim before copying.
+        final javax.microedition.lcdui.TextBox tb = new javax.microedition.lcdui.TextBox("Export / Copy", text, 4096, javax.microedition.lcdui.TextField.ANY);
         final javax.microedition.lcdui.Command back = new javax.microedition.lcdui.Command("Back", javax.microedition.lcdui.Command.BACK, 1);
+        final javax.microedition.lcdui.Command edit = new javax.microedition.lcdui.Command("Edit note", javax.microedition.lcdui.Command.OK, 2);
         tb.addCommand(back);
+        tb.addCommand(edit);
         tb.setCommandListener(new javax.microedition.lcdui.CommandListener() {
             public void commandAction(javax.microedition.lcdui.Command c, javax.microedition.lcdui.Displayable d) {
-                app.getDisplay().setCurrent(NoteViewCanvas.this);
+                if (c == edit) {
+                    app.startEditNote(note);
+                } else {
+                    app.getDisplay().setCurrent(NoteViewCanvas.this);
+                }
             }
         });
         app.getDisplay().setCurrent(tb);
