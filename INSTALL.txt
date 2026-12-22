@@ -1,0 +1,9 @@
+Notes (J2ME) - Tecno T455 install notes
+
+1. Build on PC: bash ./build.sh
+2. Output files: dist/Notes.jar and dist/Notes.jad
+3. Copy BOTH .jar and .jad to phone storage/SD card (same folder).
+4. On the phone, open File Manager, locate Notes.jad (preferred) or Notes.jar and install.
+5. If install fails with size/type mismatch, re-copy both files and install the .jad.
+
+Controls: D-pad Up/Down move/scroll, Fire opens/edits, Left softkey = Options/Select, Right softkey = Back/Exit.
