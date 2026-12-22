@@ -1,15 +1,10 @@
 import javax.microedition.midlet.MIDlet;
 import javax.microedition.lcdui.Display;
-import javax.microedition.lcdui.Displayable;
-import javax.microedition.lcdui.TextBox;
-import javax.microedition.lcdui.TextField;
-import javax.microedition.lcdui.Command;
-import javax.microedition.lcdui.CommandListener;
 import javax.microedition.lcdui.Alert;
 import javax.microedition.lcdui.AlertType;
 import java.util.Vector;
 
-public class NotesMidlet extends MIDlet implements CommandListener {
+public class NotesMidlet extends MIDlet {
     private Display display;
     private SettingsStore settings;
     private NotesStore notesStore;
@@ -19,16 +14,7 @@ public class NotesMidlet extends MIDlet implements CommandListener {
     private NoteViewCanvas viewCanvas;
     private SettingsCanvas settingsCanvas;
     private AboutCanvas aboutCanvas;
-
-    private TextBox editBox;
-    private Command saveCmd;
-    private Command cancelEditCmd;
-
-    private Note editingNote;
-    private boolean editingIsNew;
-    private String pendingNewTitle;
-    private String pendingNewBody;
-    private boolean editingBodyStage;
+    private EditNoteCanvas editCanvas;
 
     public NotesMidlet() {
         display = Display.getDisplay(this);
@@ -46,6 +32,7 @@ public class NotesMidlet extends MIDlet implements CommandListener {
             viewCanvas = new NoteViewCanvas(this);
             settingsCanvas = new SettingsCanvas(this);
             aboutCanvas = new AboutCanvas(this);
+            editCanvas = new EditNoteCanvas(this);
             restoreLastScreen();
         } else {
             // resume
@@ -134,90 +121,18 @@ public class NotesMidlet extends MIDlet implements CommandListener {
     }
 
     public void startNewNote() {
-        editingNote = new Note();
-        editingNote.id = makeId();
-        editingNote.createdAt = System.currentTimeMillis();
-        editingNote.updatedAt = editingNote.createdAt;
-        editingIsNew = true;
-        pendingNewTitle = "";
-        pendingNewBody = "";
-        editingBodyStage = false;
-        showTitleEditor("New note title", "");
+        Note n = new Note();
+        n.id = makeId();
+        n.createdAt = System.currentTimeMillis();
+        n.updatedAt = n.createdAt;
+        editCanvas.begin(n, true);
+        display.setCurrent(editCanvas);
     }
 
     public void startEditNote(Note n) {
         if (n == null) return;
-        editingNote = n;
-        editingIsNew = false;
-        pendingNewTitle = n.title;
-        pendingNewBody = n.body;
-        editingBodyStage = false;
-        showTitleEditor("Edit title", n.title);
-    }
-
-    private void showTitleEditor(String title, String initial) {
-        editBox = new TextBox(title, initial == null ? "" : initial, 64, TextField.ANY);
-        saveCmd = new Command("Next", Command.OK, 1);
-        cancelEditCmd = new Command("Cancel", Command.SCREEN, 2);
-        editBox.addCommand(saveCmd);
-        editBox.addCommand(cancelEditCmd);
-        editBox.setCommandListener(this);
-        display.setCurrent(editBox);
-    }
-
-    private void showBodyEditor(String initial) {
-        editBox = new TextBox("Note", initial == null ? "" : initial, 4096, TextField.ANY);
-        saveCmd = new Command("Save", Command.OK, 1);
-        cancelEditCmd = new Command("Back", Command.SCREEN, 2);
-        editBox.addCommand(saveCmd);
-        editBox.addCommand(cancelEditCmd);
-        editBox.setCommandListener(this);
-        display.setCurrent(editBox);
-    }
-
-    public void commandAction(Command c, Displayable d) {
-        if (d != editBox) return;
-        if (c == cancelEditCmd) {
-            if (!editingBodyStage) {
-                // cancel whole edit
-                if (editingIsNew) {
-                    showList();
-                } else {
-                    showNote(editingNote);
-                }
-            } else {
-                // back to title (keep current body text)
-                pendingNewBody = editBox.getString();
-                editingBodyStage = false;
-                showTitleEditor(editingIsNew ? "New note title" : "Edit title", pendingNewTitle);
-            }
-            return;
-        }
-        if (c == saveCmd) {
-            if (!editingBodyStage) {
-                pendingNewTitle = editBox.getString();
-                editingBodyStage = true;
-                showBodyEditor(pendingNewBody);
-            } else {
-                pendingNewBody = editBox.getString();
-                commitEdit();
-            }
-        }
-    }
-
-    private void commitEdit() {
-        if (editingNote == null) { showList(); return; }
-        editingNote.title = pendingNewTitle == null ? "" : pendingNewTitle.trim();
-        editingNote.body = pendingNewBody == null ? "" : pendingNewBody;
-        editingNote.updatedAt = System.currentTimeMillis();
-        if (editingNote.createdAt == 0) editingNote.createdAt = editingNote.updatedAt;
-        if (editingIsNew) {
-            notes.insertElementAt(editingNote, 0);
-        } else {
-            // move updated note to top of its group by just keeping; sort handles display
-        }
-        saveAll();
-        showNote(editingNote);
+        editCanvas.begin(n, false);
+        display.setCurrent(editCanvas);
     }
 
     public void deleteNote(Note n) {
